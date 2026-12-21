@@ -81,6 +81,9 @@
     boardTab: 'actual',
     taskFilter: 'all',
     todoFilter: 'all',
+    histFrom: '',          // 成员任务历史：时间区段起（按任务开始日期）
+    histTo: '',            // 成员任务历史：时间区段止
+    histMember: '',        // 当前下钻的成员账号（用于进度流返回）
     lastSync: '',
     fingerprint: '',
     knownMsgIds: {},
@@ -488,27 +491,45 @@
     });
     var doing = tasks.filter(function (t) { return t.状态 === '进行中'; }).length;
     var done = tasks.filter(function (t) { return t.状态 === '已完成'; }).length;
-    var avg = tasks.length ? Math.round(sum(tasks, '进度') / tasks.length) : 0;
     var right = canAssign() ? '<button class="btn btn-primary" id="assignTaskBtn">+ 分配任务</button>' : '';
     var html = pageHead('任务分配与进度', '分配任务、明确时限与责任人；成员填写的进度实时回流到这里', right) + syncBar();
+
+    // 顶部三项统计：任务总数 / 进行中 / 已完成
     html += '<div class="grid grid-4" style="margin-bottom:18px">' +
       kpi('任务总数', fmtNum(tasks.length), '项', '含待办转派任务', '') +
       kpi('进行中', fmtNum(doing), '项', '正在推进', 'up') +
-      kpi('已完成', fmtNum(done), '项', '已交付', 'up') +
-      kpi('团队平均进度', avg, '%', '实时汇总', '') + '</div>';
+      kpi('已完成', fmtNum(done), '项', '已交付', 'up') + '</div>';
 
-    html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot"></span>任务甘特图</div>' +
-      gantt(tasks) + '</div>';
+    // 成员进行中任务条形图（替代原第四项统计卡片）
+    var members = activeMembers();
+    var doingByMember = members.map(function (a) {
+      return { a: a, n: tasks.filter(function (t) {
+        return t.负责人账号 === a.账号 && t.状态 === '进行中';
+      }).length };
+    });
+    var maxDoing = Math.max.apply(null, doingByMember.map(function (x) { return x.n; }).concat([1]));
+    html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot"></span>成员进行中任务</div>';
+    if (!doingByMember.length) html += emptyChart('暂无成员');
+    doingByMember.forEach(function (x) {
+      var pct = Math.round(x.n / maxDoing * 100);
+      html += '<div class="bar-row"><div class="bar-name">' + esc(x.a.姓名) + '</div>' +
+        '<div class="bar-track"><div class="bar-fill' + (x.n ? '' : ' zero') + '" style="width:' + pct + '%"></div></div>' +
+        '<div class="bar-num">' + x.n + '</div></div>';
+    });
+    html += '</div>';
 
-    html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot" style="background:var(--teal)"></span>成员进度实时汇总</div><div class="grid grid-2">';
-    activeMembers().forEach(function (a) {
+    // 团队成员任务历史看板（替代原甘特图）
+    html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot" style="background:var(--teal)"></span>团队成员任务历史看板</div>' +
+      '<div class="mini-note" style="margin:0 0 12px">点击成员查看其历史任务完成情况，并可查看每条任务的进度流</div>';
+    html += '<div class="mh-grid">';
+    if (!members.length) html += emptyChart('暂无成员');
+    members.forEach(function (a) {
       var mine = tasks.filter(function (t) { return t.负责人账号 === a.账号; });
-      var mAvg = mine.length ? Math.round(sum(mine, '进度') / mine.length) : 0;
-      html += '<div style="border:1px solid var(--line);border-radius:10px;padding:14px">' +
-        '<div style="display:flex;justify-content:space-between;align-items:center">' +
-        '<div><b>' + esc(a.姓名) + '</b><div class="mini-note">' + esc(a.角色) + ' · ' + mine.length + ' 项任务</div></div>' +
-        '<b style="color:var(--brand);font-size:18px">' + mAvg + '%</b></div>' +
-        '<div class="progress" style="margin-top:10px"><i style="width:' + mAvg + '%"></i></div></div>';
+      var mDone = mine.filter(function (t) { return t.状态 === '已完成'; }).length;
+      html += '<div class="mh-card" data-hist-member="' + esc(a.账号) + '">' +
+        '<div class="mh-ava">' + esc((a.姓名 || '?').slice(0, 1)) + '</div>' +
+        '<div><b>' + esc(a.姓名) + '</b><div class="mh-meta">' + esc(a.角色) + ' · 共 ' + mine.length + ' 项 / 完成 ' + mDone + '</div></div>' +
+        '<span class="mh-arrow">›</span></div>';
     });
     html += '</div></div>';
 
@@ -562,6 +583,117 @@
     Array.prototype.forEach.call(document.querySelectorAll('[data-task-logs]'), function (el) {
       el.onclick = function () { openTaskLogs(el.getAttribute('data-task-logs')); };
     });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hist-member]'), function (el) {
+      el.onclick = function () { openMemberHistory(el.getAttribute('data-hist-member')); };
+    });
+  }
+
+  // ========== 成员任务历史看板：第 1 级下钻（成员 → 其任务列表，支持时间区段） ==========
+  function openMemberHistory(acc) {
+    var a = byAccount(acc);
+    if (!a) return;
+    S.histMember = acc;
+    renderMemberHistoryModal();
+  }
+
+  function byAccount(acc) {
+    var list = S.data.accounts || [];
+    for (var i = 0; i < list.length; i++) if (list[i].账号 === acc) return list[i];
+    return null;
+  }
+
+  function renderMemberHistoryModal() {
+    var a = byAccount(S.histMember);
+    if (!a) return;
+    var from = S.histFrom, to = S.histTo;
+    var all = (S.data.tasks || []).filter(function (t) { return t.负责人账号 === S.histMember; });
+    // 时间区段以「任务开始日期」为准
+    var inRange = all.filter(function (t) {
+      var d = dayOnly(t.开始日期);
+      if (from && d < from) return false;
+      if (to && d > to) return false;
+      return true;
+    });
+    var unfinished = inRange.filter(function (t) { return t.状态 !== '已完成'; })
+      .sort(function (x, y) { return dayOnly(y.开始日期).localeCompare(dayOnly(x.开始日期)); });
+    var finished = inRange.filter(function (t) { return t.状态 === '已完成'; })
+      .sort(function (x, y) { return dayOnly(y.开始日期).localeCompare(dayOnly(x.开始日期)); });
+
+    var body = '<div class="hist-range">' +
+      '<label>时间区段（按任务开始日期）</label>' +
+      '<input type="date" id="histFrom" value="' + esc(from) + '">' +
+      '<span style="color:var(--ink3)">至</span>' +
+      '<input type="date" id="histTo" value="' + esc(to) + '">' +
+      '<button class="btn btn-sm btn-primary" id="histApply">筛选</button>' +
+      '<button class="btn btn-sm btn-ghost" id="histReset">清除</button>' +
+      '</div>' +
+      '<div class="mini-note" style="margin:4px 0 0">共 ' + inRange.length + ' 项（未完成 ' + unfinished.length +
+      ' · 已完成 ' + finished.length + '）· 点击任务查看进度流</div>';
+
+    body += '<div class="hist-group-title">未完成（' + unfinished.length + '）</div>';
+    if (!unfinished.length) body += '<div class="mini-note" style="padding-left:9px">该时段无未完成任务</div>';
+    unfinished.forEach(function (t) { body += histTaskHtml(t); });
+
+    body += '<div class="hist-group-title done">已完成（按时间顺序 · ' + finished.length + '）</div>';
+    if (!finished.length) body += '<div class="mini-note" style="padding-left:9px">该时段无已完成任务</div>';
+    finished.forEach(function (t) { body += histTaskHtml(t); });
+
+    openModal(a.姓名 + ' · 任务历史', body, [{ label: '关闭', cls: 'btn-primary', act: closeModal }]);
+
+    $('histApply').onclick = function () {
+      S.histFrom = $('histFrom').value || '';
+      S.histTo = $('histTo').value || '';
+      if (S.histFrom && S.histTo && S.histFrom > S.histTo) { toast('开始日期不能晚于结束日期', 'err'); return; }
+      renderMemberHistoryModal();
+    };
+    $('histReset').onclick = function () { S.histFrom = ''; S.histTo = ''; renderMemberHistoryModal(); };
+    Array.prototype.forEach.call(document.querySelectorAll('[data-hist-task]'), function (el) {
+      el.onclick = function () { openTaskFlow(el.getAttribute('data-hist-task')); };
+    });
+  }
+
+  function histTaskHtml(t) {
+    return '<div class="hist-task" data-hist-task="' + esc(t.任务标题) + '">' +
+      '<div class="ht-main"><div class="ht-title">' + esc(t.任务标题) + '</div>' +
+      '<div class="ht-sub">' + esc(dayOnly(t.开始日期)) + ' ~ ' + esc(dayOnly(t.截止日期)) +
+      ' · 进度 ' + (Number(t.进度) || 0) + '%</div></div>' +
+      statusTag(t.状态) + '<span class="mh-arrow">›</span></div>';
+  }
+
+  // ========== 成员任务历史看板：第 2 级下钻（任务 → 历史完成进度流） ==========
+  function openTaskFlow(title) {
+    var t = null, list = S.data.tasks || [];
+    for (var i = 0; i < list.length; i++) if (list[i].任务标题 === title) { t = list[i]; break; }
+    if (!t) return;
+    var logs = (S.data.worklogs || []).filter(function (l) { return l.关联任务 === title; })
+      .sort(function (a, b) { return String(a.记录时间).localeCompare(String(b.记录时间)); });
+
+    var body = '<div class="flow-meta">' +
+      '<span>负责人：<b>' + esc(t.负责人 || '-') + '</b></span>' +
+      '<span>开始：<b>' + esc(dayOnly(t.开始日期)) + '</b></span>' +
+      '<span>截止：<b>' + esc(dayOnly(t.截止日期)) + '</b></span>' +
+      '<span>状态：<b>' + esc(t.状态 || '-') + '</b></span>' +
+      '<span>当前进度：<b>' + (Number(t.进度) || 0) + '%</b></span></div>';
+
+    if (t.任务描述) body += '<div class="mini-note" style="margin:0 0 12px">' + esc(t.任务描述) + '</div>';
+
+    body += '<div class="hist-group-title">历史完成进度流</div>';
+    if (!logs.length) body += emptyChart('该任务暂无历史进展记录');
+    else {
+      body += '<div class="timeline">';
+      logs.forEach(function (l) {
+        body += '<div class="tl-item"><div class="tl-dot"></div><div class="tl-meta"><b>' + esc(l.成员 || '') +
+          '</b> · ' + esc(String(l.记录时间).replace('T', ' ')) +
+          (l.当日进展 !== undefined && l.当日进展 !== null && l.当日进展 !== '' ? ' · 进展 ' + esc(l.当日进展) + '%' : '') +
+          '</div><div class="tl-body">' + esc(l.记录内容) + '</div></div>';
+      });
+      body += '</div>';
+    }
+
+    openModal('任务进度流 · ' + title, body, [
+      { label: '返回成员任务', cls: 'btn-ghost', act: renderMemberHistoryModal },
+      { label: '关闭', cls: 'btn-primary', act: closeModal }
+    ]);
   }
 
   function openTaskLogs(title) {
