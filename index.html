@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>网约车业务团队工作台</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div id="loginScreen" class="login-screen">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="login-mark">网</div>
+      <div>
+        <h1>网约车业务团队工作台</h1>
+        <p>团队协同 · 任务管理 · 投放数据看板</p>
+      </div>
+    </div>
+    <form id="loginForm" class="login-form">
+      <label for="loginUser">账号</label>
+      <input type="text" id="loginUser" placeholder="请输入账号" autocomplete="username" required>
+      <label for="loginPass">密码</label>
+      <input type="password" id="loginPass" placeholder="请输入密码" autocomplete="current-password" required>
+      <div id="loginError" class="login-error"></div>
+      <button type="submit" class="btn btn-primary btn-block">登 录</button>
+    </form>
+    <div class="login-foot">
+      <span>首次使用？</span>
+      <a href="#" id="initLink">系统初始化（创建负责人账号）</a>
+    </div>
+    <div class="login-tip">演示账号：leader01 / admin01 / member01 / member02，密码均为 123456<br>部署前请先在 config.js 填写你的 Supabase 地址和公钥</div>
+  </div>
+</div>
+
+<div id="appShell" class="app-shell" style="display:none">
+  <header class="app-header">
+    <div class="header-left">
+      <button id="menuToggle" class="icon-btn" aria-label="菜单">&#9776;</button>
+      <div class="header-title">网约车业务团队工作台</div>
+    </div>
+    <div class="header-right">
+      <span id="roleBadge" class="role-badge"></span>
+      <span id="userName" class="user-name"></span>
+      <button id="logoutBtn" class="btn btn-ghost btn-sm">退出</button>
+    </div>
+  </header>
+  <div class="app-body">
+    <aside id="sidebar" class="sidebar"></aside>
+    <main id="main" class="main"></main>
+  </div>
+</div>
+
+<div id="modalRoot"></div>
+<div id="toast" class="toast"></div>
+
+<script src="config.js"></script>
+<script src="app.js" defer></script>
+</body>
+</html>
