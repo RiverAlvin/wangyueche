@@ -203,14 +203,16 @@ a{ color:var(--brand); }
 .notice-alert{ background:#fff5ef; border-color:#ffdfd1; border-left-color:var(--warn); }
 .notice-alert b{ color:var(--warn); }
 
-/* ---------- 成员进行中任务条形图 ---------- */
-.bar-row{ display:flex; align-items:center; gap:12px; margin-bottom:11px; }
-.bar-row:last-child{ margin-bottom:0; }
-.bar-name{ width:74px; flex:0 0 74px; font-size:13px; font-weight:600; color:var(--ink); }
-.bar-track{ flex:1; height:18px; background:#eef1f7; border-radius:9px; overflow:hidden; }
-.bar-fill{ height:100%; background:linear-gradient(90deg,var(--brand2),var(--brand)); border-radius:9px; min-width:0; transition:width .3s; }
-.bar-fill.zero{ background:#cdd5e6; }
-.bar-num{ width:30px; flex:0 0 30px; text-align:right; font-size:13px; font-weight:700; color:var(--brand); }
+/* ---------- 成员进行中任务条形图（KPI 卡片内紧凑版） ---------- */
+.kpi-bars{ padding:16px 18px; }
+.kpi-bars .kpi-label{ margin-bottom:9px; }
+.kpi-bar-row{ display:flex; align-items:center; gap:7px; margin-bottom:6px; }
+.kpi-bar-row:last-child{ margin-bottom:0; }
+.kpi-bar-name{ width:48px; flex:0 0 48px; font-size:11px; color:var(--ink2); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpi-bar-track{ flex:1; height:9px; background:#eef1f7; border-radius:5px; overflow:hidden; }
+.kpi-bar-track i{ display:block; height:100%; background:linear-gradient(90deg,var(--brand2),var(--brand)); border-radius:5px; min-width:0; transition:width .3s; }
+.kpi-bar-track i.zero{ background:#cdd5e6; }
+.kpi-bar-num{ width:16px; flex:0 0 16px; text-align:right; font-size:11px; font-weight:700; color:var(--brand); }
 
 /* ---------- 团队成员任务历史看板 ---------- */
 .mh-grid{ display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }

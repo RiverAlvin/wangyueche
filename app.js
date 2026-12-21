@@ -494,13 +494,7 @@
     var right = canAssign() ? '<button class="btn btn-primary" id="assignTaskBtn">+ 分配任务</button>' : '';
     var html = pageHead('任务分配与进度', '分配任务、明确时限与责任人；成员填写的进度实时回流到这里', right) + syncBar();
 
-    // 顶部三项统计：任务总数 / 进行中 / 已完成
-    html += '<div class="grid grid-4" style="margin-bottom:18px">' +
-      kpi('任务总数', fmtNum(tasks.length), '项', '含待办转派任务', '') +
-      kpi('进行中', fmtNum(doing), '项', '正在推进', 'up') +
-      kpi('已完成', fmtNum(done), '项', '已交付', 'up') + '</div>';
-
-    // 成员进行中任务条形图（替代原第四项统计卡片）
+    // 成员进行中任务（紧凑条形图，作为第 4 项与统计并列）
     var members = activeMembers();
     var doingByMember = members.map(function (a) {
       return { a: a, n: tasks.filter(function (t) {
@@ -508,15 +502,19 @@
       }).length };
     });
     var maxDoing = Math.max.apply(null, doingByMember.map(function (x) { return x.n; }).concat([1]));
-    html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot"></span>成员进行中任务</div>';
-    if (!doingByMember.length) html += emptyChart('暂无成员');
-    doingByMember.forEach(function (x) {
+    var barsHtml = doingByMember.length ? doingByMember.map(function (x) {
       var pct = Math.round(x.n / maxDoing * 100);
-      html += '<div class="bar-row"><div class="bar-name">' + esc(x.a.姓名) + '</div>' +
-        '<div class="bar-track"><div class="bar-fill' + (x.n ? '' : ' zero') + '" style="width:' + pct + '%"></div></div>' +
-        '<div class="bar-num">' + x.n + '</div></div>';
-    });
-    html += '</div>';
+      return '<div class="kpi-bar-row"><span class="kpi-bar-name" title="' + esc(x.a.姓名) + '">' + esc(x.a.姓名) + '</span>' +
+        '<span class="kpi-bar-track"><i class="' + (x.n ? '' : 'zero') + '" style="width:' + pct + '%"></i></span>' +
+        '<span class="kpi-bar-num">' + x.n + '</span></div>';
+    }).join('') : '<div class="mini-note">暂无成员</div>';
+    var barsCard = '<div class="kpi kpi-bars"><div class="kpi-label">成员进行中任务</div>' + barsHtml + '</div>';
+
+    html += '<div class="grid grid-4" style="margin-bottom:18px">' +
+      kpi('任务总数', fmtNum(tasks.length), '项', '含待办转派任务', '') +
+      kpi('进行中', fmtNum(doing), '项', '正在推进', 'up') +
+      kpi('已完成', fmtNum(done), '项', '已交付', 'up') +
+      barsCard + '</div>';
 
     // 团队成员任务历史看板（替代原甘特图）
     html += '<div class="card" style="margin-bottom:18px"><div class="card-title"><span class="dot" style="background:var(--teal)"></span>团队成员任务历史看板</div>' +
@@ -538,8 +536,8 @@
       '<div class="seg">' + segBtn('taskFilter', 'all', '全部') +
       STATUS_TASK.map(function (s) { return segBtn('taskFilter', s, s); }).join('') + '</div></div>';
     var list = S.taskFilter === 'all' ? tasks : tasks.filter(function (t) { return t.状态 === S.taskFilter; });
-    html += '<table class="tbl"><thead><tr><th>任务内容</th><th>责任人</th><th>任务时限</th><th>状态</th><th>进度</th><th>成员最新进展</th><th>操作</th></tr></thead><tbody>';
-    if (!list.length) html += '<tr><td colspan="7">' + emptyChart('暂无任务') + '</td></tr>';
+    html += '<table class="tbl"><thead><tr><th>任务内容</th><th>责任人</th><th>任务时限</th><th>状态</th><th>成员最新进展</th><th>操作</th></tr></thead><tbody>';
+    if (!list.length) html += '<tr><td colspan="6">' + emptyChart('暂无任务') + '</td></tr>';
     list.forEach(function (t) {
       var logs = (S.data.worklogs || []).filter(function (l) { return l.关联任务 === t.任务标题; })
         .sort(function (a, b) { return String(b.记录时间).localeCompare(String(a.记录时间)); });
@@ -551,7 +549,6 @@
         '<td>' + esc(t.负责人 || '-') + '</td>' +
         '<td style="white-space:nowrap">' + esc(dayOnly(t.开始日期)) + ' ~<br>' + esc(dayOnly(t.截止日期)) + '</td>' +
         '<td>' + statusTag(t.状态) + '</td>' +
-        '<td style="min-width:110px"><div style="display:flex;align-items:center;gap:8px"><div class="progress"><i style="width:' + (Number(t.进度) || 0) + '%"></i></div><span style="font-size:11px;color:var(--ink2)">' + (Number(t.进度) || 0) + '%</span></div></td>' +
         '<td><div class="mini-note" style="max-width:220px">' + esc(t.最新进展 || (latest ? latest.记录内容 : '暂无')) + '</div>' +
         (t.更新时间 ? '<div class="mini-note">' + esc(dayOnly(t.更新时间)) + '</div>' : '') + '</td>' +
         '<td style="white-space:nowrap">' + (canAssign() ? '<button class="btn btn-sm btn-ghost" data-edit-task="' + rid(t) + '">编辑</button> ' : '') +
